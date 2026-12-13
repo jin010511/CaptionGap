@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CaptionGap — 자막 읽기 속도를 초 단위로 재는 도구</title>
+<meta name="description" content="SRT·VTT 자막의 읽기 속도와 줄 길이를 재고, 빈 시간으로 고칠 수 있는 것은 고치고, 시간이 모자란 자막은 정확히 몇 초 부족한지 알려 주는 도구.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a6b5f'/%3E%3Crect x='6' y='20' width='6' height='6' fill='%23f6f4ef'/%3E%3Crect x='14' y='13' width='6' height='13' fill='%23f6f4ef'/%3E%3Crect x='22' y='9' width='4' height='17' fill='%23a3271b'/%3E%3C/svg%3E">
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>CaptionGap
+    <small>자막이 화면에 머무는 시간 동안 읽을 수 있는지 잽니다. 못 읽겠으면 몇 초가 모자란지 말해 줍니다.</small>
+  </h1>
+  <div class="byline">
+    Hack4Service: AcessHack · 솔로 출품<br>
+    김진규 (한서대 무인항공기학과, 휴학)
+  </div>
+</header>
+
+<main class="grid">
+  <div>
+    <section class="card">
+      <h2><span class="num">01</span>자막 넣기</h2>
+      <label class="sr-only" for="input">SRT 또는 VTT 자막 텍스트</label>
+      <textarea id="input" spellcheck="false" placeholder="1
+00:00:01,000 --> 00:00:03,000
+여기에 SRT나 VTT 자막을 붙여 넣으세요."></textarea>
+      <div class="row">
+        <button type="button" id="sampleBtn" class="ghost">예시 자막 불러오기</button>
+        <label class="ghost" for="file" style="display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;border:1px solid var(--line);border-radius:7px;padding:10px 15px;min-height:44px;cursor:pointer;color:var(--muted)">
+          파일 선택
+          <input type="file" id="file" accept=".srt,.vtt,text/plain" class="sr-only">
+        </label>
+        <button type="button" id="clearBtn" class="ghost">지우기</button>
+      </div>
+      <p class="hint">파일은 이 브라우저 밖으로 나가지 않습니다. 서버도, 계정도 쓰지 않습니다.</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">02</span>기준 정하기</h2>
+      <div class="field"><label for="cps">읽기 속도 상한</label>
+        <div><input type="number" id="cps" value="15" min="6" max="30" step="0.5" inputmode="decimal"><span class="hint">자/초</span></div></div>
+      <div class="field"><label for="lineChars">한 줄 글자수</label>
+        <div><input type="number" id="lineChars" value="16" min="8" max="40" step="1" inputmode="numeric"><span class="hint">자</span></div></div>
+      <div class="field"><label for="maxLines">최대 줄 수</label>
+        <div><input type="number" id="maxLines" value="2" min="1" max="4" step="1" inputmode="numeric"><span class="hint">줄</span></div></div>
+      <div class="field"><label for="minDur">최소 노출 시간</label>
+        <div><input type="number" id="minDur" value="0.833" min="0.2" max="3" step="0.001" inputmode="decimal"><span class="hint">초</span></div></div>
+      <p class="hint">방송사마다 기준이 다릅니다. 기본값은 15자/초·16자·2줄이며, 쓰는 곳의 규정에 맞게 바꾸면 됩니다. 숫자는 저장되지 않습니다.</p>
+    </section>
+  </div>
+
+  <div>
+    <section class="card">
+      <h2><span class="num">03</span>진단</h2>
+      <p id="verdict" aria-live="polite" style="margin:0 0 10px;font-size:14px;">자막 파일을 붙여 넣으면 바로 진단합니다.</p>
+      <div id="tiles" class="tiles"></div>
+      <canvas id="strip" role="img" aria-label="자막별 읽기 속도 막대 그래프. 높을수록 빠르고, 빨간 막대는 기준 초과입니다."></canvas>
+      <div id="worst"></div>
+      <div class="row">
+        <button type="button" id="fixBtn" class="primary" disabled>고칠 수 있는 것 고치기</button>
+      </div>
+    </section>
+
+    <section class="card" id="after">
+      <h2><span class="num">04</span>고친 뒤</h2>
+      <div id="afterTiles" class="tiles"></div>
+      <div id="report" aria-live="polite"></div>
+      <div class="row">
+        <button type="button" id="dlSrt" disabled>고친 자막 내려받기 (.srt)</button>
+        <button type="button" id="dlReport" class="ghost" disabled>진단 보고서 (.txt)</button>
+      </div>
+      <p class="hint">고친 파일은 원본과 별개로 내려받습니다. 원본은 덮어쓰지 않습니다.</p>
+    </section>
+
+    <details class="how">
+      <summary>무엇을 고치고, 무엇은 고치지 않는가</summary>
+      <ul>
+        <li><strong>고치는 것</strong> — 겹치는 시간 정리, 이웃 자막과 겹치지 않는 빈 시간으로 노출 시간 늘리기, 한 줄 글자수에 맞춘 줄바꿈, 기준 속도 안에서는 긴 자막을 두 개로 나누기.</li>
+        <li><strong>고치지 않는 것</strong> — 글자. 대사를 줄이거나 지우면 화면에 없는 말이 되고, 그 판단은 사람 몫입니다. 대신 "이 자막은 1.28초가 모자랍니다"처럼 숫자로 알려 줍니다.</li>
+        <li><strong>속도가 한계인 자막을 나누지 않는 이유</strong> — 시간을 글자 비율로 나누면 조각마다 같은 속도가 됩니다. 나누기는 줄 수를 줄일 때만 씁니다.</li>
+        <li><strong>기준 숫자</strong> — 15자/초·16자·2줄은 방송 관행에서 흔히 쓰는 값이지 법적 기준이 아닙니다. 쓰는 곳의 규정으로 바꿔 쓰세요.</li>
+      </ul>
+    </details>
+  </div>
+</main>
+
+<footer>
+  <span>MIT 라이선스 · 서버 없이 브라우저 안에서만 계산하며 네트워크 요청을 보내지 않습니다.</span>
+  <span>github.com/jin010511/CaptionGap</span>
+</footer>
+</div>
+
+<script>/*__MODEL__*/</script>
+<script>/*__SAMPLE__*/</script>
+<script>/*__APP__*/</script>
+</body>
+</html>
